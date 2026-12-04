@@ -113,7 +113,7 @@ function mostrarResumoUm(painel, resultado, aoBaixar) {
   painelMostrar(painel, "sucesso", "Planilha gerada!", resultado.nome);
   var pares = [
     ["Marca", r.marca],
-    ["Linhas no pedido", r.linhas + " (" + r.com_1 + " com 1 · " + r.com_me + " com ME)"],
+    ["Linhas no pedido", r.linhas + " (" + r.com_1 + " com 1 a 10 · " + r.com_me + " com ME a 10ME)"],
     ["Lojas encontradas", r.encontradas + " de " + r.total_lojas],
     ["Duplicadas", String(r.duplicadas)],
     ["Faltando", r.faltando_qtd ? r.faltando.join(", ") + (r.faltando_qtd > r.faltando.length

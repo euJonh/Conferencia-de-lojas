@@ -374,5 +374,31 @@ class TesteConferencia(unittest.TestCase):
             c.processar_bytes("Pedido_NARS_x.xlsx", b"nao e zip", c.ler_lojas(self.lojas), self.modelo.read_bytes())
 
 
+class TesteQuantidades(unittest.TestCase):
+    def test_aceita_1_a_10_e_me_a_10me(self):
+        casos = {
+            1: ("1", 1), 4: ("1", 4), 10: ("1", 10), 4.0: ("1", 4), "4": ("1", 4), " 10 ": ("1", 10),
+            "ME": ("ME", "ME"), " me ": ("ME", "ME"), "4ME": ("ME", "4ME"), "4 me": ("ME", "4ME"),
+            "10ME": ("ME", "10ME"), "1ME": ("ME", "1ME"),
+        }
+        for valor, esperado in casos.items():
+            with self.subTest(valor=valor):
+                self.assertEqual(c.tipo_pedido(valor), esperado)
+
+    def test_ignora_fora_da_faixa(self):
+        for valor in (0, 11, 4.5, -1, "0", "11", "11ME", "0ME", "X", "", "MEE", "4X", True, None):
+            with self.subTest(valor=valor):
+                self.assertIsNone(c.tipo_pedido(valor))
+
+    def test_quantidade_vai_na_coluna_c(self):
+        lojas = {(20, 50): c.Loja("20-050", "")}
+        itens = [c.ItemPedido((20, 50), "", "PP", "CME", t, "NARS", q)
+                 for t, q in (("1", 4), ("ME", "4ME"), ("1", None), ("ME", None))]
+        linhas = c.linhas_do_pedido(itens, lojas)
+        self.assertEqual([l["C"] for l in linhas], [4, "4ME", 1, "ME"])
+        self.assertEqual([l["B"] for l in linhas], ["PP", "CME", "PP", "CME"])
+        self.assertEqual(linhas[1]["A"], "TRANSFERENCIA ME N")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,10 +1,10 @@
 """Conferência de lojas na linha 1 de uma planilha .xlsx.
 
 Lê o cabeçalho (linha 1) de todas as abas da planilha escolhida pelo usuário,
-compara com a lista oficial do lojas.txt e pega as células com 1 ou ME abaixo de
-cada loja (0, X e outros valores são ignorados). Gera "PLANILHA DE PEDIDOS - novo.xlsx",
+compara com a lista oficial do lojas.txt e pega as células com 1 a 10 ou ME a 10ME
+abaixo de cada loja (0, X e outros valores são ignorados). Gera "PLANILHA DE PEDIDOS - novo.xlsx",
 cópia idêntica do modelo "PLANILHA DE PEDIDOS.xlsx", com a aba PEDIDO preenchida:
-A = TIPO PEDIDO (+ espaço e inicial da marca), B = PRODUTO (COD_PP ou COD_ME), C = QTD.VEN (1 ou ME),
+A = TIPO PEDIDO (+ espaço e inicial da marca), B = PRODUTO (COD_PP ou COD_ME), C = QTD.VEN (valor da célula: 1 a 10, ME, 4ME...),
 D = PRC.VEN (VALOR UNITARIO da planilha de preços, pelo código da coluna B),
 G = CLIENTE (FIL018), N = PED.CLIENTE (código da loja), Q = MSG NOTA (código +
 TESTER SEPHORA ou TRANSFORMAR TESTER SEPHORA + marca do nome Pedido_<MARCA>_...) e
@@ -69,13 +69,14 @@ class Ocorrencia:
 
 @dataclass
 class ItemPedido:
-    """Célula com 1 ou ME abaixo de uma loja conhecida."""
+    """Célula com 1 a 10 ou ME a 10ME abaixo de uma loja conhecida."""
     chave: tuple[int, int]
     loja: str      # texto do cabeçalho da coluna da loja
     cod_pp: object
     cod_me: object
-    tipo: str      # "1" ou "ME"
+    tipo: str      # "1" (tester: 1 a 10) ou "ME" (ME, 1ME a 10ME)
     marca: str = ""  # marca da planilha de onde o item veio (vai na MSG NOTA)
+    quantidade: object = None  # QTD.VEN (coluna C): 4 ou "4ME"; None = 1 ou "ME"
 
 
 @dataclass
@@ -293,18 +294,33 @@ def codigos_sem_preco(itens: list[ItemPedido], precos: dict[str, float] | None) 
 
 
 # ---------------------------------------------------------------------------
-# Pedidos (células 1 e ME abaixo de cada loja)
+# Pedidos (células 1 a 10 e ME a 10ME abaixo de cada loja)
 # ---------------------------------------------------------------------------
 
-def tipo_pedido(valor) -> str | None:
-    """'1' ou 'ME' quando a célula pede o produto; None para 0, X e qualquer outro valor."""
+QUANTIDADE_MAXIMA = 10
+PADRAO_PEDIDO = re.compile(r"(\d+)?\s*(ME)?")
+
+
+def tipo_pedido(valor) -> tuple[str, object] | None:
+    """(tipo, quantidade) quando a célula pede o produto; None para 0, X e qualquer outro valor.
+
+    1 a 10 -> ("1", 4) (tester); ME -> ("ME", "ME"); 1ME a 10ME -> ("ME", "4ME")."""
     if isinstance(valor, bool):
         return None
     if isinstance(valor, (int, float)):
-        return "1" if valor == 1 else None
+        if valor == int(valor) and 1 <= valor <= QUANTIDADE_MAXIMA:
+            return "1", int(valor)
+        return None
     if isinstance(valor, str):
-        texto = valor.strip().upper()
-        return texto if texto in ("1", "ME") else None
+        m = PADRAO_PEDIDO.fullmatch(valor.strip().upper())
+        if not m or not (m.group(1) or m.group(2)):
+            return None
+        n = int(m.group(1)) if m.group(1) else None
+        if n is not None and not 1 <= n <= QUANTIDADE_MAXIMA:
+            return None
+        if m.group(2):
+            return "ME", f"{n}ME" if n is not None else "ME"
+        return "1", n
     return None
 
 
@@ -336,11 +352,13 @@ def extrair_pedidos(lojas: dict[tuple[int, int], Loja],
 
         for linha in linhas[1:]:
             for i, chave, texto_loja in colunas_loja:
-                tipo = tipo_pedido(linha[i]) if i < len(linha) else None
-                if tipo:
+                pedido = tipo_pedido(linha[i]) if i < len(linha) else None
+                if pedido:
+                    tipo, quantidade = pedido
                     itens.append(ItemPedido(
                         chave=chave, loja=texto_loja,
                         cod_pp=pegar(linha, "COD_PP"), cod_me=pegar(linha, "COD_ME"), tipo=tipo,
+                        quantidade=quantidade,
                     ))
 
     # Por loja (na ordem do lojas.txt), depois 1 antes de ME; dentro disso mantém a ordem da planilha.
@@ -444,7 +462,7 @@ def linhas_do_pedido(itens: list[ItemPedido], lojas: dict[tuple[int, int], Loja]
         linhas.append({
             "A": f"{TIPO_PEDIDO[it.tipo]} {inicial_marca(it.marca)}".rstrip(),
             "B": codigo_produto(it),
-            "C": 1 if it.tipo == "1" else "ME",
+            "C": it.quantidade if it.quantidade is not None else (1 if it.tipo == "1" else "ME"),
             "D": precos.get(normalizar_codigo(codigo_produto(it))) if precos else None,
             "G": CLIENTE,
             "N": f"{codigo}{bloco}" if bloco else codigo,
@@ -730,7 +748,7 @@ def processar_lote_bytes(planilhas: list[tuple[str, bytes]], lojas: dict[tuple[i
     # anexadas, depois 1 antes de ME; dentro disso mantém a ordem da planilha.
     todos = [(ordem, it) for ordem, (_, r) in enumerate(lidas) for it in r.pedidos]
     if not todos:
-        raise ErroConferencia("Nenhuma célula com 1 ou ME foi encontrada nas planilhas anexadas.")
+        raise ErroConferencia("Nenhuma célula com 1 a 10 ou ME a 10ME foi encontrada nas planilhas anexadas.")
     posicao = posicoes(lojas)
     todos.sort(key=lambda par: (posicao[par[1].chave], par[0], par[1].tipo != "1"))
 
@@ -799,8 +817,8 @@ def texto_resumo(resultado: Resultado, destino: Path) -> str:
         f"Duplicadas: {len(resultado.duplicadas)}\n"
         f"Faltando: {len(resultado.faltando)}\n"
         f"Não reconhecidas: {len(resultado.nao_reconhecidas)}\n"
-        f"Pedidos com 1: {sum(it.tipo == '1' for it in resultado.pedidos)}\n"
-        f"Pedidos com ME: {sum(it.tipo == 'ME' for it in resultado.pedidos)}\n\n"
+        f"Pedidos com 1 a 10: {sum(it.tipo == '1' for it in resultado.pedidos)}\n"
+        f"Pedidos com ME a 10ME: {sum(it.tipo == 'ME' for it in resultado.pedidos)}\n\n"
         f"Planilha salva em:\n{destino}"
     )
 
