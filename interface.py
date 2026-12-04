@@ -531,7 +531,7 @@ class App:
         n = self.tamanho_grupo()
         self.lbl_sub_lote.config(
             text=f"Anexe várias planilhas Pedido_MARCA_....xlsx. Os pedidos são juntados e divididos em "
-                 f"arquivos de {n} loja{'s' if n > 1 else ''}, em ordem numérica: "
+                 f"arquivos de {n} loja{'s' if n > 1 else ''}, na ordem do lojas.txt: "
                  f"{c.nome_saida_lote(1)}, {c.nome_saida_lote(2)}... (altere em Configurações)")
 
     def _atualizar_lista_lote(self):

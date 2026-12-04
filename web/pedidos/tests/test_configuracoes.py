@@ -51,6 +51,29 @@ class ConfiguracoesTests(TestCase):
         self.assertEqual(Configuracao.atual().lojas_texto, "20-256 SAO\n20-073")
         self.assertContains(resp, "2 lojas")
 
+    def test_salvar_lojas_mantem_a_ordem_digitada(self):
+        self.postar("configuracoes_lojas", {"lojas_texto": "20-1000 CENTRO\n20-256 SAO"})
+        self.assertEqual(Configuracao.atual().lojas_texto, "20-1000 CENTRO\n20-256 SAO")
+
+    def test_botao_ordenar_do_menor_para_o_maior(self):
+        resp = self.postar("configuracoes_lojas",
+                           {"lojas_texto": "20-1000 CENTRO\n\n20-256 SAO\n20-073", "acao": "ordenar"})
+        self.assertRedirects(resp, self.url)
+        self.assertEqual(Configuracao.atual().lojas_texto, "20-073\n20-256 SAO\n20-1000 CENTRO")
+        self.assertContains(resp, "do menor para o maior (3 lojas)")
+        self.assertIn("ordenou", Alteracao.objects.first().descricao)
+
+    def test_botao_ordenar_com_arquivo_txt(self):
+        arq = SimpleUploadedFile("lojas.txt", b"20-999\r\n20-100\r\n")
+        self.postar("configuracoes_lojas", {"lojas_texto": "", "lojas_arquivo": arq, "acao": "ordenar"})
+        self.assertEqual(Configuracao.atual().lojas_texto, "20-100\n20-999")
+
+    def test_botao_ordenar_recusa_linha_fora_do_formato(self):
+        self.postar("configuracoes_lojas", {"lojas_texto": "20-256"})
+        resp = self.postar("configuracoes_lojas", {"lojas_texto": "20-300\nlixo", "acao": "ordenar"})
+        self.assertTrue(any("linha 2: lixo" in t for t in self.textos(resp)))
+        self.assertEqual(Configuracao.atual().lojas_texto, "20-256")
+
     def test_importar_lojas_txt_latin1_com_bom_e_crlf(self):
         texto = "\ufeff20-256 São\r\n20-073\r\n"
         for dados in (texto.encode("utf-8"), texto.lstrip("\ufeff").encode("latin-1")):

@@ -12,7 +12,10 @@ X = DESCONTO (NÃO). A conferência das lojas (encontradas, duplicadas,
 faltando...) aparece só na tela de resultado.
 
 Em lote (processar_lote), várias planilhas são juntadas e divididas em arquivos
-"PLANILHA DE PEDIDOS - (1).xlsx", "(2)"... com N lojas cada (padrão 7), em ordem numérica.
+"PLANILHA DE PEDIDOS - (1).xlsx", "(2)"... com N lojas cada (padrão 7).
+
+As lojas saem sempre na ordem em que aparecem no lojas.txt (ordenar_lojas_texto
+deixa a lista do menor para o maior código, se for o caso).
 """
 
 from __future__ import annotations
@@ -90,13 +93,36 @@ class Resultado:
 
     @property
     def faltando(self) -> list[Loja]:
-        return [self.lojas[k] for k in sorted(self.lojas) if k not in self.encontradas]
+        return [loja for k, loja in self.lojas.items() if k not in self.encontradas]
 
 
 def chave_codigo(codigo: str) -> tuple[int, int]:
     """Chave numérica para ordenar/comparar códigos: '20-256' -> (20, 256)."""
     antes, depois = codigo.strip().split("-", 1)
     return int(antes), int(depois)
+
+
+def posicoes(lojas: dict[tuple[int, int], Loja]) -> dict[tuple[int, int], int]:
+    """Posição de cada loja na lista (ordem do lojas.txt): é a ordem usada na saída."""
+    return {chave: i for i, chave in enumerate(lojas)}
+
+
+def ordenar_lojas_texto(texto: str) -> str:
+    """Linhas do lojas.txt do menor para o maior código ('20-256' antes de '20-1000').
+
+    Linhas vazias saem; linhas fora do formato ficam no fim, na ordem em que estavam."""
+    validas, outras = [], []
+    for linha in texto.splitlines():
+        linha = linha.strip()
+        if not linha:
+            continue
+        m = PADRAO_LINHA_LOJAS.match(linha)
+        if m:
+            validas.append(((int(m.group(1)), int(m.group(2))), linha))
+        else:
+            outras.append(linha)
+    validas.sort(key=lambda par: par[0])  # estável: códigos repetidos mantêm a ordem
+    return "\n".join([linha for _, linha in validas] + outras)
 
 
 def pasta_do_programa() -> Path:
@@ -317,8 +343,9 @@ def extrair_pedidos(lojas: dict[tuple[int, int], Loja],
                         cod_pp=pegar(linha, "COD_PP"), cod_me=pegar(linha, "COD_ME"), tipo=tipo,
                     ))
 
-    # Por loja, depois 1 antes de ME; dentro disso mantém a ordem da planilha.
-    itens.sort(key=lambda it: (it.chave, it.tipo != "1"))
+    # Por loja (na ordem do lojas.txt), depois 1 antes de ME; dentro disso mantém a ordem da planilha.
+    posicao = posicoes(lojas)
+    itens.sort(key=lambda it: (posicao[it.chave], it.tipo != "1"))
     return itens
 
 
@@ -341,7 +368,8 @@ def comparar(lojas: dict[tuple[int, int], Loja],
                 elif ocorrencia not in resultado.nao_reconhecidas:
                     resultado.nao_reconhecidas.append(ocorrencia)
 
-    resultado.encontradas = dict(sorted(resultado.encontradas.items()))
+    posicao = posicoes(lojas)
+    resultado.encontradas = dict(sorted(resultado.encontradas.items(), key=lambda kv: posicao[kv[0]]))
     return resultado
 
 
@@ -639,7 +667,7 @@ def processar_bytes(nome: str, dados: bytes, lojas: dict[tuple[int, int], Loja],
 # Geração em lote
 # ---------------------------------------------------------------------------
 # Várias planilhas anexadas: os pedidos de todas são juntados e divididos em
-# arquivos de TAMANHO_GRUPO lojas, em ordem numérica de código. Cada arquivo leva
+# arquivos de TAMANHO_GRUPO lojas, na ordem do lojas.txt. Cada arquivo leva
 # os pedidos dessas lojas vindos de todas as planilhas.
 
 TAMANHO_GRUPO = 7
@@ -665,9 +693,11 @@ class ResultadoLote:
     sem_preco: list[str] = field(default_factory=list)  # códigos sem preço na planilha de preços
 
 
-def agrupar_lojas(chaves, tamanho: int = TAMANHO_GRUPO) -> list[list[tuple[int, int]]]:
-    """Códigos em ordem numérica, divididos em grupos de `tamanho`."""
-    ordenadas = sorted(set(chaves))
+def agrupar_lojas(chaves, lojas: dict[tuple[int, int], Loja],
+                  tamanho: int = TAMANHO_GRUPO) -> list[list[tuple[int, int]]]:
+    """Códigos na ordem do lojas.txt, divididos em grupos de `tamanho`."""
+    posicao = posicoes(lojas)
+    ordenadas = sorted(set(chaves), key=posicao.__getitem__)
     return [ordenadas[i:i + tamanho] for i in range(0, len(ordenadas), tamanho)]
 
 
@@ -691,14 +721,15 @@ def processar_lote_bytes(planilhas: list[tuple[str, bytes]], lojas: dict[tuple[i
         except ErroConferencia as e:
             raise ErroConferencia(f"Problema na planilha {nome}:\n\n{e}") from None
 
-    # Ordem final em cada arquivo: loja, depois a ordem em que as planilhas foram
+    # Ordem final em cada arquivo: loja (na ordem do lojas.txt), depois a ordem em que as planilhas foram
     # anexadas, depois 1 antes de ME; dentro disso mantém a ordem da planilha.
     todos = [(ordem, it) for ordem, (_, r) in enumerate(lidas) for it in r.pedidos]
     if not todos:
         raise ErroConferencia("Nenhuma célula com 1 ou ME foi encontrada nas planilhas anexadas.")
-    todos.sort(key=lambda par: (par[1].chave, par[0], par[1].tipo != "1"))
+    posicao = posicoes(lojas)
+    todos.sort(key=lambda par: (posicao[par[1].chave], par[0], par[1].tipo != "1"))
 
-    grupos = agrupar_lojas((it.chave for _, it in todos), tamanho_grupo)
+    grupos = agrupar_lojas((it.chave for _, it in todos), lojas, tamanho_grupo)
     arquivos = []
     for n, grupo in enumerate(grupos, start=1):
         avisar(f"Gerando {nome_saida_lote(n)} ({n} de {len(grupos)})", 0.6 + 0.4 * (n - 1) / len(grupos))
