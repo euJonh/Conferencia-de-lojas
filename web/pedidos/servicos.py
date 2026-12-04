@@ -10,7 +10,7 @@ from django.http import JsonResponse
 
 import conferencia as c
 from conferencia import (PADRAO_LINHA_LOJAS, ErroConferencia, ler_lojas_texto, ler_precos_bytes,
-                         validar_modelo)
+                         ordenar_lojas_texto, validar_modelo)
 
 from .models import Alteracao, Configuracao
 
@@ -79,7 +79,9 @@ def _linhas_fora_do_formato(texto: str) -> list[str]:
             if linha.strip() and not PADRAO_LINHA_LOJAS.match(linha.strip())]
 
 
-def salvar_lojas(texto: str, usuario) -> int:
+def salvar_lojas(texto: str, usuario, ordenar: bool = False) -> int:
+    """Grava a lista de lojas; a ordem das linhas é a ordem das lojas nas planilhas geradas.
+    Com `ordenar`, grava do menor para o maior código."""
     qtd = len(ler_lojas_texto(texto))
     ruins = _linhas_fora_do_formato(texto)
     if ruins:
@@ -88,7 +90,12 @@ def salvar_lojas(texto: str, usuario) -> int:
         if len(ruins) > MAX_LINHAS_INVALIDAS:
             msg += f"\n... e mais {len(ruins) - MAX_LINHAS_INVALIDAS}"
         raise ErroConferencia(msg)
-    _gravar(usuario, f"alterou a lista de lojas ({qtd} lojas)", lojas_texto=texto)
+    if ordenar:
+        texto = ordenar_lojas_texto(texto)
+        descricao = f"ordenou a lista de lojas do menor para o maior ({qtd} lojas)"
+    else:
+        descricao = f"alterou a lista de lojas ({qtd} lojas)"
+    _gravar(usuario, descricao, lojas_texto=texto)
     return qtd
 
 

@@ -73,7 +73,7 @@ Da 1ª à 99ª, o PED.CLIENTE fica só com o código (`20-050`). Da 100ª à 198
 muda. Cada MSG NOTA tem a sua contagem: TESTER e TRANSFORMAR TESTER da mesma loja, ou
 marcas diferentes, contam separado.
 
-As outras colunas ficam em branco. Ordem: por código de loja, primeiro os `1`, depois os
+As outras colunas ficam em branco. Ordem: por loja, na ordem do `lojas.txt`, primeiro os `1`, depois os
 `ME`. Se o arquivo de saída já existir, ele é substituído. A planilha escolhida e o
 modelo não são alterados.
 
@@ -99,8 +99,8 @@ Na tela **Gerar em lote** (menu lateral) dá para anexar várias planilhas de um
 (**Adicionar planilhas**, com seleção múltipla) e clicar em **Gerar em lote**.
 
 - Os pedidos de todas as planilhas são juntados e divididos em arquivos de **N lojas**
-  (padrão 7, ajustável em Configurações), em ordem numérica de código (ex.: com 7, o
-  arquivo 1 tem 20-050, 20-053, 20-054, 20-056, 20-057, 20-058 e 20-059).
+  (padrão 7, ajustável em Configurações), na ordem em que as lojas estão no `lojas.txt`
+  (ex.: com 7, o arquivo 1 tem as 7 primeiras lojas da lista que têm pedido).
 - Cada arquivo leva os pedidos dessas lojas vindos de **todas** as planilhas anexadas.
   Dentro do arquivo: por loja, depois na ordem em que as planilhas foram anexadas,
   primeiro os `1` e depois os `ME`. A MSG NOTA usa a marca da planilha de origem.
@@ -129,7 +129,10 @@ Tudo fica salvo em `%APPDATA%\ConferenciaLojas\` (`config.json` e `precos.xlsx`)
 Regras:
 - O código (`20-256`) é o identificador. Ele pode estar em qualquer posição do texto da
   célula (`20-256`, `Loja 20-256 Mooca`...).
-- Ordenação numérica: `20-256` vem antes de `20-1000`.
+- Ordem: as lojas saem na mesma ordem em que estão no `lojas.txt` (na planilha gerada, no
+  lote e no resumo). Na versão web, o botão **Ordenar do menor para o maior** (Configurações >
+  Lista de lojas) reorganiza e salva a lista em ordem numérica de código (`20-256` antes de
+  `20-1000`).
 - As colunas `COD_PP` e `COD_ME` da planilha são localizadas pelo nome do cabeçalho.
 - Colunas com código no padrão `NN-NNN` que não está no `lojas.txt` não entram no
   pedido; elas só aparecem como **não reconhecidas** no resumo.

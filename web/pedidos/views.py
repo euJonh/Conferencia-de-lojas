@@ -182,17 +182,20 @@ def _arquivo_xlsx(request, campo):
 
 @_acao
 def configuracoes_lojas(request):
+    ordenar = request.POST.get("acao") == "ordenar"
     arquivo = request.FILES.get("lojas_arquivo")
     if arquivo is not None:
         texto = ler_txt_lojas(arquivo)
     else:
         texto = "\n".join(request.POST.get("lojas_texto", "").splitlines())
     try:
-        qtd = servicos.salvar_lojas(texto, request.user)
+        qtd = servicos.salvar_lojas(texto, request.user, ordenar=ordenar)
     except ErroConferencia:
         if len(texto.encode()) <= LIMITE_RASCUNHO:  # a próxima tela devolve o texto ao campo
             request.session["lojas_rascunho"] = texto
         raise
+    if ordenar:
+        return f"Lista de lojas salva do menor para o maior ({qtd} lojas)."
     return f"Lista de lojas salva ({qtd} lojas)."
 
 

@@ -89,7 +89,7 @@ class TesteConferencia(unittest.TestCase):
 
         self.assertEqual(destino.name, "PLANILHA DE PEDIDOS - novo.xlsx")
         codigos = [r.lojas[k].codigo for k in r.encontradas]
-        self.assertEqual(codigos, ["20-050", "20-256", "20-1000"])  # ordem numérica
+        self.assertEqual(codigos, ["20-256", "20-1000", "20-050"])  # ordem do lojas.txt
         dup = r.duplicadas
         self.assertEqual(list(dup), [(20, 256)])
         self.assertEqual([o.celula for o in dup[(20, 256)]], ["B1", "E1"])
@@ -169,12 +169,27 @@ class TesteConferencia(unittest.TestCase):
         with self.assertRaises(c.ErroConferencia):
             c.processar(self.pedido, self.lojas, self.modelo, pasta_saida=self.pasta / "nao_existe")
 
-    def test_agrupar_lojas_em_ordem_numerica(self):
+    def test_agrupar_lojas_na_ordem_da_lista(self):
+        lojas = c.ler_lojas_texto("20-256\n20-058\n20-1000\n20-050\n20-053\n20-054\n20-056\n20-057")
         chaves = [(20, 1000), (20, 50), (20, 256), (20, 50), (20, 53), (20, 54), (20, 56), (20, 57), (20, 58)]
-        self.assertEqual(c.agrupar_lojas(chaves), [
-            [(20, 50), (20, 53), (20, 54), (20, 56), (20, 57), (20, 58), (20, 256)],
-            [(20, 1000)],
+        self.assertEqual(c.agrupar_lojas(chaves, lojas), [
+            [(20, 256), (20, 58), (20, 1000), (20, 50), (20, 53), (20, 54), (20, 56)],
+            [(20, 57)],
         ])
+
+    def test_pedido_sai_na_ordem_da_lista(self):
+        # 20-1000 vem antes de 20-256 na lista: tem que sair primeiro, mesmo sendo maior.
+        self.lojas.write_text("20-1000 LOJA CENTRO (RJ)\n20-256 LOJA MOOCA (SP)\n", encoding="utf-8")
+        destino, r = c.processar(self.pedido, self.lojas, self.modelo)
+        ws = load_workbook(destino)["PEDIDO"]
+        lojas = [row[13] for row in ws.iter_rows(min_row=2, max_col=14, values_only=True)]
+        self.assertEqual(lojas, ["20-1000", "20-1000", "20-256", "20-256", "20-256"])
+        self.assertEqual([r.lojas[k].codigo for k in r.encontradas], ["20-1000", "20-256"])
+
+    def test_ordenar_lojas_texto(self):
+        texto = "20-1000 CENTRO\n\n 20-256 MOOCA \nlixo\n20-050\n20-256 OUTRA"
+        self.assertEqual(c.ordenar_lojas_texto(texto),
+                         "20-050\n20-256 MOOCA\n20-256 OUTRA\n20-1000 CENTRO\nlixo")
 
     def test_lote_divide_em_grupos_de_7(self):
         codigos = ["20-050", "20-053", "20-054", "20-056", "20-057", "20-058", "20-059", "20-070", "20-1000"]
