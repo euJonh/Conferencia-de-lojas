@@ -44,7 +44,8 @@ idêntica ao modelo, só com a aba **PEDIDO** preenchida.
 ## Como funciona
 
 Lê uma planilha `.xlsx` com as lojas na linha 1 (cabeçalho) e, abaixo de cada loja, os
-valores `0`, `1`, `ME` ou `X` por produto. Pega só os `1` e `ME` (o resto é ignorado) e
+valores `0`, `1` a `10`, `ME`, `1ME` a `10ME` ou `X` por produto. Pega só os números de `1` a `10`
+(tester) e `ME`/`1ME` a `10ME` (o resto é ignorado) e
 gera `PLANILHA DE PEDIDOS - novo.xlsx` na mesma pasta da planilha escolhida.
 
 O arquivo gerado é uma cópia idêntica do modelo `PLANILHA DE PEDIDOS.xlsx` (abas,
@@ -53,13 +54,13 @@ linha 2, uma linha por loja × produto:
 
 | Coluna | Campo | Valor |
 |---|---|---|
-| A | TIPO PEDIDO | `TRANSFERENCIA TESTER 18` se for `1`; `TRANSFERENCIA ME` se for `ME`; seguido de espaço e da primeira letra da marca (ex.: `TRANSFERENCIA TESTER 18 N`, `TRANSFERENCIA ME S`) |
-| B | PRODUTO | `COD_PP` se for `1`; `COD_ME` se for `ME` |
-| C | QTD.VEN | `1` ou `ME` |
+| A | TIPO PEDIDO | `TRANSFERENCIA TESTER 18` se for `1` a `10`; `TRANSFERENCIA ME` se for `ME` a `10ME`; seguido de espaço e da primeira letra da marca (ex.: `TRANSFERENCIA TESTER 18 N`, `TRANSFERENCIA ME S`) |
+| B | PRODUTO | `COD_PP` se for `1` a `10`; `COD_ME` se for `ME` a `10ME` |
+| C | QTD.VEN | o valor da célula: `1` a `10` (número) ou `ME`, `1ME` a `10ME` (ex.: `4`, `4ME`) |
 | D | PRC.VEN | `VALOR UNITARIO` da planilha de preços para o código da coluna B, em R$ (vazio se não houver preço ou planilha) |
 | G | CLIENTE | `FIL018` |
 | N | PED.CLIENTE | código da loja (`NN-NNN`), com sufixo a cada 99 repetições da MSG NOTA (veja abaixo) |
-| Q | MSG NOTA | `NN-NNN TESTER SEPHORA MARCA` se for `1`; `NN-NNN TRANSFORMAR TESTER SEPHORA MARCA` se for `ME` |
+| Q | MSG NOTA | `NN-NNN TESTER SEPHORA MARCA` se for `1` a `10`; `NN-NNN TRANSFORMAR TESTER SEPHORA MARCA` se for `ME` a `10ME` |
 | X | DESCONTO | `NÃO` |
 
 A marca vem do nome da planilha, que deve seguir o padrão `Pedido_NOME DA MARCA_....xlsx`

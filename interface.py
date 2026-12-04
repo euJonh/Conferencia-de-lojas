@@ -465,7 +465,7 @@ class App:
         qtd_1 = sum(it.tipo == "1" for it in r.pedidos)
         pares = [
             ("Marca", r.marca),
-            ("Linhas no pedido", f"{len(r.pedidos)} ({qtd_1} com 1 · {len(r.pedidos) - qtd_1} com ME)"),
+            ("Linhas no pedido", f"{len(r.pedidos)} ({qtd_1} com 1 a 10 · {len(r.pedidos) - qtd_1} com ME a 10ME)"),
             ("Lojas encontradas", f"{len(r.encontradas)} de {len(r.lojas)}"),
             ("Duplicadas", str(len(r.duplicadas))),
             ("Faltando", ", ".join(l.codigo for l in r.faltando) or "0"),
