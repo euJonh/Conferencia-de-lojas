@@ -465,6 +465,7 @@ class App:
         qtd_1 = sum(it.tipo == "1" for it in r.pedidos)
         pares = [
             ("Marca", r.marca),
+            ("Aba lida", r.aba + (f" (ignoradas: {', '.join(r.abas_ignoradas)})" if r.abas_ignoradas else "")),
             ("Linhas no pedido", f"{len(r.pedidos)} ({qtd_1} com 1 a 10 · {len(r.pedidos) - qtd_1} com ME a 10ME)"),
             ("Lojas encontradas", f"{len(r.encontradas)} de {len(r.lojas)}"),
             ("Duplicadas", str(len(r.duplicadas))),
@@ -472,6 +473,7 @@ class App:
             ("Não reconhecidas", str(len(r.nao_reconhecidas))),
         ]
         texto = f"{destino}\nPreços: {self._texto_precos(r.sem_preco)}"
+        texto += self._texto_sem_codigo(r.sem_codigo)
         self.status_inicio.sucesso("Planilha gerada!", texto, pares, [
             ("Abrir planilha", lambda: self._abrir_arquivo(destino, self.status_inicio), True),
             ("Abrir pasta", lambda: abrir_na_pasta(destino), False),
@@ -600,6 +602,9 @@ class App:
         plural = "s" if len(r.arquivos) > 1 else ""
         texto = (f"{len(r.planilhas)} planilhas lidas · {total} linhas · {len(r.arquivos)} arquivo{plural} "
                  f"(nº do arquivo, lojas · linhas)\nPreços: {self._texto_precos(r.sem_preco)}")
+        texto += self._texto_sem_codigo(r.sem_codigo)
+        if r.abas_ignoradas:
+            texto += f"\nAbas ignoradas (só a 1ª aba com lojas é lida): {', '.join(r.abas_ignoradas)}"
         self.status_lote.sucesso("Planilhas geradas!", texto, pares, [
             ("Abrir pasta", lambda: abrir_na_pasta(r.arquivos[0].destino), True),
         ], largura_valor=200, colunas=3, compacto=True)
@@ -660,6 +665,15 @@ class App:
             return "todos os produtos com preço"
         exemplos = ", ".join(sem_preco[:3]) + ("..." if len(sem_preco) > 3 else "")
         return f"{len(sem_preco)} produto{'s' if len(sem_preco) > 1 else ''} sem preço ({exemplos})"
+
+    @staticmethod
+    def _texto_sem_codigo(sem_codigo: list[str]) -> str:
+        """Linha extra do resumo quando algum pedido ficou de fora por falta de COD_PP/COD_ME."""
+        if not sem_codigo:
+            return ""
+        exemplos = ", ".join(sem_codigo[:3]) + ("..." if len(sem_codigo) > 3 else "")
+        plural = "s" if len(sem_codigo) > 1 else ""
+        return f"\nSem código (não gerado{plural}): {len(sem_codigo)} produto{plural} ({exemplos})"
 
     def _abrir_arquivo(self, destino: Path, painel: PainelStatus):
         try:

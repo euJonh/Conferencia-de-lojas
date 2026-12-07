@@ -178,7 +178,9 @@ class ResumoLimitadoTests(TestCase):
     def test_resumo_de_um_corta_listas(self):
         faltando = [mock.Mock(codigo=f"20-{n:03d}") for n in range(35)]
         r = mock.Mock(pedidos=[], encontradas=[], lojas=[], duplicadas=[], faltando=faltando,
-                      nao_reconhecidas=[], sem_preco=[f"P{n}" for n in range(50)], marca="X")
+                      nao_reconhecidas=[], sem_preco=[f"P{n}" for n in range(50)],
+                      sem_codigo=[f"Produto {n} (X, tester)" for n in range(30)], marca="X",
+                      aba="A", abas_ignoradas=[f"B{n}" for n in range(25)])
         with mock.patch.object(servicos, "carregar", return_value=({}, b"m", None, 7)), \
                 mock.patch.object(servicos.c, "processar_bytes", return_value=(b"x", r)):
             _, resumo = servicos.gerar_um("a.xlsx", b"")
@@ -187,14 +189,22 @@ class ResumoLimitadoTests(TestCase):
         self.assertEqual(resumo["faltando_qtd"], 35)
         self.assertEqual(len(resumo["sem_preco"]), 20)
         self.assertEqual(resumo["sem_preco_qtd"], 50)
+        self.assertEqual(len(resumo["sem_codigo"]), 20)
+        self.assertEqual(resumo["sem_codigo_qtd"], 30)
+        self.assertEqual(len(resumo["abas_ignoradas"]), 20)
 
     def test_resumo_de_lote_corta_sem_preco(self):
-        r = mock.Mock(planilhas=[], arquivos=[], sem_preco=[f"P{n}" for n in range(50)])
+        r = mock.Mock(planilhas=[], arquivos=[], sem_preco=[f"P{n}" for n in range(50)],
+                      sem_codigo=[f"Produto {n} (X, ME)" for n in range(30)],
+                      abas_ignoradas=[f"a.xlsx: B{n}" for n in range(25)])
         with mock.patch.object(servicos, "carregar", return_value=({}, b"m", None, 7)), \
                 mock.patch.object(servicos.c, "processar_lote_bytes", return_value=r):
             _, resumo = servicos.gerar_lote([])
         self.assertEqual(len(resumo["sem_preco"]), 20)
         self.assertEqual(resumo["sem_preco_qtd"], 50)
+        self.assertEqual(len(resumo["sem_codigo"]), 20)
+        self.assertEqual(resumo["sem_codigo_qtd"], 30)
+        self.assertEqual(len(resumo["abas_ignoradas"]), 20)
 
 
 class ConfigCompletaTests(TestCase):

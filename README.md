@@ -135,6 +135,12 @@ Regras:
   Lista de lojas) reorganiza e salva a lista em ordem numérica de código (`20-256` antes de
   `20-1000`).
 - As colunas `COD_PP` e `COD_ME` da planilha são localizadas pelo nome do cabeçalho.
+- Só uma aba da planilha é lida: a primeira, da esquerda para a direita, que tem código de loja
+  na linha 1 (ex.: `Com alteração` antes de `TESTER`). As outras abas com lojas não entram no
+  pedido nem na conferência; elas aparecem no resultado como **abas ignoradas**.
+- Linhas sem `PRODUTO`, `COD_PP` e `COD_ME` (ex.: totais no fim da aba) são ignoradas.
+- Pedido de tester sem `COD_PP` ou de ME sem `COD_ME` não vira linha na planilha; o produto
+  aparece no resultado como **Sem código**.
 - Colunas com código no padrão `NN-NNN` que não está no `lojas.txt` não entram no
   pedido; elas só aparecem como **não reconhecidas** no resumo.
 

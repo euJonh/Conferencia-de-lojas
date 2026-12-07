@@ -58,7 +58,7 @@ class InicioTests(TestCase):
         self.assertEqual(resumo["com_1"], 3)
         self.assertEqual(resumo["com_me"], 2)
         for chave in ("encontradas", "total_lojas", "duplicadas", "faltando",
-                      "nao_reconhecidas", "sem_preco", "tem_precos"):
+                      "nao_reconhecidas", "sem_preco", "sem_codigo", "sem_codigo_qtd", "aba", "abas_ignoradas", "tem_precos"):
             self.assertIn(chave, resumo)
         wb = load_workbook(io.BytesIO(corpo))
         self.assertEqual(wb["PEDIDO"]["A2"].value, "TRANSFERENCIA TESTER 18 D")
