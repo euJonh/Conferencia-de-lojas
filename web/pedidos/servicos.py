@@ -134,6 +134,8 @@ def gerar_um(nome: str, dados: bytes) -> tuple[bytes, dict]:
     com_1 = sum(it.tipo == "1" for it in r.pedidos)
     resumo = {
         "marca": r.marca,
+        "aba": r.aba,
+        "abas_ignoradas": list(r.abas_ignoradas)[:MAX_ITENS_RESUMO],
         "linhas": len(r.pedidos),
         "com_1": com_1,
         "com_me": len(r.pedidos) - com_1,
@@ -145,6 +147,8 @@ def gerar_um(nome: str, dados: bytes) -> tuple[bytes, dict]:
         "nao_reconhecidas": len(r.nao_reconhecidas),
         "sem_preco": list(r.sem_preco)[:MAX_ITENS_RESUMO],
         "sem_preco_qtd": len(r.sem_preco),
+        "sem_codigo": list(r.sem_codigo)[:MAX_ITENS_RESUMO],
+        "sem_codigo_qtd": len(r.sem_codigo),
         "tem_precos": precos is not None,
     }
     return saida, resumo
@@ -170,6 +174,9 @@ def gerar_lote(planilhas: list[tuple[str, bytes]]) -> tuple[bytes, dict]:
                      for n, a in enumerate(r.arquivos, start=1)],
         "sem_preco": list(r.sem_preco)[:MAX_ITENS_RESUMO],
         "sem_preco_qtd": len(r.sem_preco),
+        "sem_codigo": list(r.sem_codigo)[:MAX_ITENS_RESUMO],
+        "sem_codigo_qtd": len(r.sem_codigo),
+        "abas_ignoradas": list(r.abas_ignoradas)[:MAX_ITENS_RESUMO],
         "tem_precos": precos is not None,
     }
     return buf.getvalue(), resumo

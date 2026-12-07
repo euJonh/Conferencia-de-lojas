@@ -1,6 +1,7 @@
 """Conferência de lojas na linha 1 de uma planilha .xlsx.
 
-Lê o cabeçalho (linha 1) de todas as abas da planilha escolhida pelo usuário,
+Lê a primeira aba (da esquerda para a direita) com código de loja na linha 1 da planilha
+escolhida pelo usuário (as outras abas com lojas são ignoradas e listadas no resultado),
 compara com a lista oficial do lojas.txt e pega as células com 1 a 10 ou ME a 10ME
 abaixo de cada loja (0, X e outros valores são ignorados). Gera "PLANILHA DE PEDIDOS - novo.xlsx",
 cópia idêntica do modelo "PLANILHA DE PEDIDOS.xlsx", com a aba PEDIDO preenchida:
@@ -77,6 +78,7 @@ class ItemPedido:
     tipo: str      # "1" (tester: 1 a 10) ou "ME" (ME, 1ME a 10ME)
     marca: str = ""  # marca da planilha de onde o item veio (vai na MSG NOTA)
     quantidade: object = None  # QTD.VEN (coluna C): 4 ou "4ME"; None = 1 ou "ME"
+    produto: object = None     # coluna PRODUTO da planilha (nome usado nos avisos)
 
 
 @dataclass
@@ -87,6 +89,9 @@ class Resultado:
     pedidos: list[ItemPedido] = field(default_factory=list)
     marca: str = ""  # do nome da planilha: Pedido_<MARCA>_...
     sem_preco: list[str] = field(default_factory=list)  # códigos sem preço na planilha de preços
+    sem_codigo: list[str] = field(default_factory=list)  # pedidos não gerados por falta de COD_PP/COD_ME
+    aba: str = ""  # aba lida: a primeira com código de loja no cabeçalho
+    abas_ignoradas: list[str] = field(default_factory=list)  # outras abas com lojas, que não foram lidas
 
     @property
     def duplicadas(self) -> dict[tuple[int, int], list[Ocorrencia]]:
@@ -221,6 +226,18 @@ def extrair_cabecalhos(linhas_por_aba: dict[str, list[tuple]]) -> dict[str, list
     return cabecalhos
 
 
+def escolher_aba(linhas_por_aba: dict[str, list[tuple]]) -> tuple[str | None, list[str]]:
+    """(aba usada, outras abas com lojas ignoradas).
+
+    A aba usada é a primeira, da esquerda para a direita, com algum código NN-NNN na linha 1.
+    Planilhas com mais de uma aba de pedido (ex.: "Com alteração" antes de "TESTER") trazem os
+    mesmos produtos em cada aba; ler todas duplicaria os pedidos. Sem nenhuma aba com
+    lojas, devolve (None, [])."""
+    com_lojas = [aba for aba, linhas in linhas_por_aba.items()
+                 if linhas and any(v is not None and PADRAO_CODIGO.search(str(v)) for v in linhas[0])]
+    return (com_lojas[0], com_lojas[1:]) if com_lojas else (None, [])
+
+
 def ler_cabecalhos(caminho: Path) -> dict[str, list[tuple[str, str]]]:
     return extrair_cabecalhos(ler_planilha(caminho))
 
@@ -284,6 +301,27 @@ def _precos_das_linhas(linhas_por_aba: dict[str, list[tuple]]) -> dict[str, floa
 def codigo_produto(it: ItemPedido):
     """Código que vai na coluna B: COD_PP para 1, COD_ME para ME."""
     return it.cod_pp if it.tipo == "1" else it.cod_me
+
+
+def _vazio(valor) -> bool:
+    return valor is None or (isinstance(valor, str) and not valor.strip())
+
+
+def separar_sem_codigo(itens: list[ItemPedido]) -> tuple[list[ItemPedido], list[str]]:
+    """(itens com código na coluna B, avisos dos sem código).
+
+    Tester sem COD_PP ou ME sem COD_ME não vira linha na planilha; cada produto aparece uma
+    vez no aviso, na ordem em que foi encontrado: "Creme (SHISEIDO, tester)"."""
+    com_codigo, avisos = [], []
+    for it in itens:
+        if not _vazio(codigo_produto(it)):
+            com_codigo.append(it)
+            continue
+        nome = str(it.produto).strip() if not _vazio(it.produto) else "produto sem nome"
+        aviso = f"{nome} ({it.marca}, {'tester' if it.tipo == '1' else 'ME'})"
+        if aviso not in avisos:
+            avisos.append(aviso)
+    return com_codigo, avisos
 
 
 def codigos_sem_preco(itens: list[ItemPedido], precos: dict[str, float] | None) -> list[str]:
@@ -351,6 +389,9 @@ def extrair_pedidos(lojas: dict[tuple[int, int], Loja],
             return linha[i] if i is not None and i < len(linha) else None
 
         for linha in linhas[1:]:
+            # Linha sem PRODUTO, COD_PP e COD_ME (ex.: totais no fim da aba) não é produto.
+            if all(_vazio(pegar(linha, nome)) for nome in ("PRODUTO", "COD_PP", "COD_ME")):
+                continue
             for i, chave, texto_loja in colunas_loja:
                 pedido = tipo_pedido(linha[i]) if i < len(linha) else None
                 if pedido:
@@ -358,7 +399,7 @@ def extrair_pedidos(lojas: dict[tuple[int, int], Loja],
                     itens.append(ItemPedido(
                         chave=chave, loja=texto_loja,
                         cod_pp=pegar(linha, "COD_PP"), cod_me=pegar(linha, "COD_ME"), tipo=tipo,
-                        quantidade=quantidade,
+                        quantidade=quantidade, produto=pegar(linha, "PRODUTO"),
                     ))
 
     # Por loja (na ordem do lojas.txt), depois 1 antes de ME; dentro disso mantém a ordem da planilha.
@@ -646,11 +687,16 @@ def _ler_pedido(planilha: Path | tuple[str, bytes],
     nome, origem = (planilha[0], planilha[1]) if isinstance(planilha, tuple) else (planilha, planilha)
     marca = extrair_marca(nome)
     linhas_por_aba = ler_planilha(origem)
+    aba, ignoradas = escolher_aba(linhas_por_aba)
+    if aba is not None:
+        linhas_por_aba = {aba: linhas_por_aba[aba]}
     resultado = comparar(lojas, extrair_cabecalhos(linhas_por_aba))
     resultado.marca = marca
-    resultado.pedidos = extrair_pedidos(lojas, linhas_por_aba)
-    for it in resultado.pedidos:
+    resultado.aba, resultado.abas_ignoradas = aba or "", ignoradas
+    itens = extrair_pedidos(lojas, linhas_por_aba)
+    for it in itens:
         it.marca = marca
+    resultado.pedidos, resultado.sem_codigo = separar_sem_codigo(itens)
     return resultado
 
 
@@ -714,6 +760,8 @@ class ResultadoLote:
     planilhas: list[tuple[str, Resultado]]  # (nome do arquivo, resultado)
     arquivos: list[ArquivoLote]
     sem_preco: list[str] = field(default_factory=list)  # códigos sem preço na planilha de preços
+    sem_codigo: list[str] = field(default_factory=list)  # pedidos não gerados por falta de COD_PP/COD_ME
+    abas_ignoradas: list[str] = field(default_factory=list)  # "arquivo.xlsx: ABA" não lidas
 
 
 def agrupar_lojas(chaves, lojas: dict[tuple[int, int], Loja],
@@ -763,7 +811,9 @@ def processar_lote_bytes(planilhas: list[tuple[str, bytes]], lojas: dict[tuple[i
                                     itens=itens, dados=dados))
 
     return ResultadoLote(planilhas=lidas, arquivos=arquivos,
-                         sem_preco=codigos_sem_preco([it for _, it in todos], precos))
+                         sem_preco=codigos_sem_preco([it for _, it in todos], precos),
+                         sem_codigo=[aviso for _, r in lidas for aviso in r.sem_codigo],
+                         abas_ignoradas=[f"{nome}: {aba}" for nome, r in lidas for aba in r.abas_ignoradas])
 
 
 def processar_lote(planilhas: list[Path], lojas_txt: Path, modelo: Path,

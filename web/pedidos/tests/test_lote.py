@@ -66,7 +66,7 @@ class LoteTests(TestCase):
         self.assertEqual(resumo["arquivos"][0]["lojas"], "20-050 a 20-059")
         self.assertEqual(resumo["arquivos"][1]["lojas"], "20-070 a 20-1000")
         self.assertEqual(resumo["linhas"], sum(a["linhas"] for a in resumo["arquivos"]))
-        for chave in ("sem_preco", "tem_precos"):
+        for chave in ("sem_preco", "sem_codigo", "sem_codigo_qtd", "abas_ignoradas", "tem_precos"):
             self.assertIn(chave, resumo)
 
     def test_lote_usa_lojas_por_arquivo_da_config(self):

@@ -107,12 +107,21 @@ function textoPrecos(r) {
   return n + " produto" + (n > 1 ? "s" : "") + " sem preço (" + exemplos + ")";
 }
 
+/* Pedidos que não viraram linha por falta de COD_PP (tester) ou COD_ME (ME). Vazio se não houver. */
+function textoSemCodigo(r) {
+  var n = r.sem_codigo_qtd;
+  if (!n) return "";
+  var exemplos = r.sem_codigo.slice(0, 3).join(", ") + (n > 3 ? "..." : "");
+  return n + " produto" + (n > 1 ? "s" : "") + " (não gerado" + (n > 1 ? "s" : "") + ": " + exemplos + ")";
+}
+
 /* Painel verde da tela Início, com os mesmos rótulos do app de mesa. */
 function mostrarResumoUm(painel, resultado, aoBaixar) {
   var r = resultado.resumo;
   painelMostrar(painel, "sucesso", "Planilha gerada!", resultado.nome);
   var pares = [
     ["Marca", r.marca],
+    ["Aba lida", r.aba + (r.abas_ignoradas.length ? " (ignoradas: " + r.abas_ignoradas.join(", ") + ")" : "")],
     ["Linhas no pedido", r.linhas + " (" + r.com_1 + " com 1 a 10 · " + r.com_me + " com ME a 10ME)"],
     ["Lojas encontradas", r.encontradas + " de " + r.total_lojas],
     ["Duplicadas", String(r.duplicadas)],
@@ -121,6 +130,7 @@ function mostrarResumoUm(painel, resultado, aoBaixar) {
     ["Não reconhecidas", String(r.nao_reconhecidas)],
     ["Preços", textoPrecos(r)]
   ];
+  if (r.sem_codigo_qtd) pares.push(["Sem código", textoSemCodigo(r)]);
   var dl = el("dl", "resumo");
   pares.forEach(function (p) {
     dl.appendChild(el("dt", "", p[0]));
@@ -139,7 +149,9 @@ function mostrarResumoLote(painel, resultado, aoBaixar) {
   var n = r.arquivos.length;
   painelMostrar(painel, "sucesso", "Planilhas geradas!",
     r.planilhas + " planilhas lidas · " + r.linhas + " linhas · " + n + " arquivo" + (n > 1 ? "s" : "") +
-    " (nº do arquivo, lojas · linhas)\nPreços: " + textoPrecos(r));
+    " (nº do arquivo, lojas · linhas)\nPreços: " + textoPrecos(r) +
+    (r.sem_codigo_qtd ? "\nSem código: " + textoSemCodigo(r) : "") +
+    (r.abas_ignoradas.length ? "\nAbas ignoradas (só a 1ª aba com lojas é lida): " + r.abas_ignoradas.join(", ") : ""));
   var dl = el("dl", "resumo");
   r.arquivos.forEach(function (a, i) {
     dl.appendChild(el("dt", "", "(" + (i + 1) + ")"));

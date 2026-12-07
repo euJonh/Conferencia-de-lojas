@@ -89,11 +89,14 @@ class TesteConferencia(unittest.TestCase):
 
         self.assertEqual(destino.name, "PLANILHA DE PEDIDOS - novo.xlsx")
         codigos = [r.lojas[k].codigo for k in r.encontradas]
-        self.assertEqual(codigos, ["20-256", "20-1000", "20-050"])  # ordem do lojas.txt
+        self.assertEqual(codigos, ["20-256", "20-1000"])  # ordem do lojas.txt
         dup = r.duplicadas
         self.assertEqual(list(dup), [(20, 256)])
         self.assertEqual([o.celula for o in dup[(20, 256)]], ["B1", "E1"])
-        self.assertEqual([l.codigo for l in r.faltando], ["20-073"])  # só na linha 2
+        # 20-073 só aparece na linha 2; 20-050 só na aba "Extra", que não é lida (só a 1ª aba com lojas).
+        self.assertEqual([l.codigo for l in r.faltando], ["20-050", "20-073"])
+        self.assertEqual(r.aba, "Vendas")
+        self.assertEqual(r.abas_ignoradas, ["Extra"])
         self.assertEqual([o.valor for o in r.nao_reconhecidas], ["20-999 LOJA X"])
         self.assertEqual(r.pedidos, [])
 
@@ -398,6 +401,97 @@ class TesteQuantidades(unittest.TestCase):
         self.assertEqual([l["C"] for l in linhas], [4, "4ME", 1, "ME"])
         self.assertEqual([l["B"] for l in linhas], ["PP", "CME", "PP", "CME"])
         self.assertEqual(linhas[1]["A"], "TRANSFERENCIA ME N")
+
+
+class TesteLinhasSemCodigo(unittest.TestCase):
+    """Linhas de total (sem PRODUTO, COD_PP e COD_ME) e pedidos sem o código do tipo pedido."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.pasta = Path(self.tmp.name)
+        self.lojas = self.pasta / c.NOME_LOJAS_TXT
+        self.lojas.write_text("20-050\n20-073\n", encoding="utf-8")
+        self.modelo = self.pasta / c.NOME_MODELO
+        criar_modelo(self.modelo)
+        self.pedido = self.pasta / "Pedido_SHISEIDO_teste.xlsx"
+        wb = Workbook()
+        ws = wb.active
+        ws.append(["COD_PP", "COD_ME", "PRODUTO", "20-050 A", "20-073 B"])
+        ws.append(["PP1", "ME1", "Serum", 1, "ME"])
+        ws.append([None, "ME2", "Creme", 1, "ME"])         # tester sem COD_PP: não gera; ME gera
+        ws.append(["PP3", None, "Base", "4ME", 1])          # ME sem COD_ME: não gera; tester gera
+        ws.append([None, None, None, 8, 3])                 # linha de total: ignorada sem aviso
+        ws.append([None, None, "  ", 1, 1])                 # PRODUTO só com espaços conta como vazio
+        wb.save(self.pedido)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_ignora_linha_de_total_e_pedido_sem_codigo(self):
+        _, r = c.processar(self.pedido, self.lojas, self.modelo)
+        itens = [(r.lojas[it.chave].codigo, codigo, it.quantidade)
+                 for it in r.pedidos for codigo in [c.codigo_produto(it)]]
+        self.assertEqual(itens, [
+            ("20-050", "PP1", 1),
+            ("20-073", "PP3", 1),
+            ("20-073", "ME1", "ME"),
+            ("20-073", "ME2", "ME"),
+        ])
+
+    def test_avisa_pedido_sem_codigo(self):
+        _, r = c.processar(self.pedido, self.lojas, self.modelo)
+        self.assertEqual(r.sem_codigo, ["Creme (SHISEIDO, tester)", "Base (SHISEIDO, ME)"])
+
+    def test_bytes_e_lote_avisam_pedido_sem_codigo(self):
+        dados = self.pedido.read_bytes()
+        lojas = c.ler_lojas(self.lojas)
+        modelo = self.modelo.read_bytes()
+        _, r = c.processar_bytes(self.pedido.name, dados, lojas, modelo)
+        self.assertEqual(r.sem_codigo, ["Creme (SHISEIDO, tester)", "Base (SHISEIDO, ME)"])
+        lote = c.processar_lote_bytes([(self.pedido.name, dados)], lojas, modelo)
+        self.assertEqual(lote.sem_codigo, ["Creme (SHISEIDO, tester)", "Base (SHISEIDO, ME)"])
+        self.assertEqual(sum(len(a.itens) for a in lote.arquivos), 4)
+
+
+class TestePrimeiraAbaComLojas(unittest.TestCase):
+    """Planilha com várias abas de pedido (ex.: "Com alteração" e "TESTER"): só a primeira com lojas vale."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.pasta = Path(self.tmp.name)
+        self.lojas = self.pasta / c.NOME_LOJAS_TXT
+        self.lojas.write_text("20-050\n20-073\n", encoding="utf-8")
+        self.modelo = self.pasta / c.NOME_MODELO
+        criar_modelo(self.modelo)
+        self.pedido = self.pasta / "Pedido_SHISEIDO_teste.xlsx"
+        wb = Workbook()
+        wb.active.title = "RESUMO"
+        wb.active.append([None, None])                       # sem lojas no cabeçalho: pulada
+        wb.active.append(["Rótulos", "Total"])
+        alt = wb.create_sheet("Com alteração")
+        alt.append(["COD_PP", "COD_ME", "PRODUTO", "20-050 A", "20-073 B"])
+        alt.append(["PP1", "ME1", "Serum", 1, "ME"])
+        tester = wb.create_sheet("TESTER")
+        tester.append(["COD_PP", "COD_ME", "PRODUTO", "20-050 A", "20-073 B"])
+        tester.append(["PP1", "ME1", "Serum", 1, "ME"])        # repetido: não pode entrar de novo
+        tester.append(["PP2", "ME2", "Creme", 1, 1])
+        wb.save(self.pedido)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_le_so_a_primeira_aba_com_lojas(self):
+        _, r = c.processar(self.pedido, self.lojas, self.modelo)
+        self.assertEqual([c.codigo_produto(it) for it in r.pedidos], ["PP1", "ME1"])
+        self.assertEqual(r.aba, "Com alteração")
+        self.assertEqual(r.abas_ignoradas, ["TESTER"])
+        self.assertEqual(r.duplicadas, {})  # as lojas da aba TESTER não contam como duplicadas
+
+    def test_lote_le_so_a_primeira_aba_com_lojas(self):
+        lote = c.processar_lote_bytes([(self.pedido.name, self.pedido.read_bytes())],
+                                      c.ler_lojas(self.lojas), self.modelo.read_bytes())
+        self.assertEqual(sum(len(a.itens) for a in lote.arquivos), 2)
+        self.assertEqual(lote.abas_ignoradas, ["Pedido_SHISEIDO_teste.xlsx: TESTER"])
 
 
 if __name__ == "__main__":
